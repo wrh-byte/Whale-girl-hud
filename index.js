@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const PACKAGE_DIR = fileURLToPath(new URL('.', import.meta.url));
 const CACHE_MS = 30000;
-const WIRE_VERSION = '1.5.2';
+const WIRE_VERSION = '1.7.1';
 
 function formatAmount(amount) {
   const value = Number(amount);

@@ -22,6 +22,14 @@ try {
   $script:state = $null
   $script:bubbleShown = $false
   $script:runningState = $null
+  $script:todoShown = $false
+  $script:todos = @()
+  $script:todosFile = ''
+  $script:pinned = $false
+  $script:menuWindow = $null
+  $script:menuShown = $false
+  $script:todoMenuLabel = $null
+  $script:pinMenuLabel = $null
 
   $stateDir = Join-Path $env:LOCALAPPDATA 'whale-girl-hud'
   $script:positionFile = ''
@@ -30,6 +38,7 @@ try {
       New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     }
     $script:positionFile = Join-Path $stateDir 'pet-window.json'
+    $script:todosFile = Join-Path $stateDir 'todos.json'
   } catch {}
 
   $brushWhite = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FFF4F7FF')
@@ -52,6 +61,7 @@ try {
       $value = [PSCustomObject]@{
         left = [double]$script:win.Left
         top = [double]$script:win.Top
+        pinned = [bool]$script:pinned
       }
       $value | ConvertTo-Json -Compress | Set-Content -LiteralPath $script:positionFile -Encoding UTF8
     } catch {}
@@ -192,6 +202,200 @@ try {
     $script:hideTimer.Start()
   }
 
+  # ---- to-do persistence and actions ----
+  function Load-Todos {
+    $script:todos = @()
+    if ([string]::IsNullOrEmpty($script:todosFile) -or -not (Test-Path -LiteralPath $script:todosFile)) { return }
+    try {
+      $data = Get-Content -LiteralPath $script:todosFile -Raw | ConvertFrom-Json
+      if ($null -eq $data) { return }
+      $loaded = @()
+      foreach ($item in @($data.items)) {
+        if ($null -eq $item) { continue }
+        $text = [string]$item.text
+        if ([string]::IsNullOrWhiteSpace($text)) { continue }
+        $itemId = [string]$item.id
+        if ([string]::IsNullOrEmpty($itemId)) { $itemId = [Guid]::NewGuid().ToString('N') }
+        $loaded += [PSCustomObject]@{ id = $itemId; text = $text }
+      }
+      $script:todos = $loaded
+    } catch {
+      $script:todos = @()
+    }
+  }
+
+  function Save-Todos {
+    if ([string]::IsNullOrEmpty($script:todosFile)) { return }
+    try {
+      $items = @()
+      foreach ($todo in @($script:todos)) {
+        $items += [PSCustomObject]@{ id = [string]$todo.id; text = [string]$todo.text }
+      }
+      $payload = [PSCustomObject]@{ version = 1; items = $items }
+      $payload | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:todosFile -Encoding UTF8
+    } catch {}
+  }
+
+  function Rebuild-TodoList {
+    if ($null -eq $script:todoItems) { return }
+    $script:todoItems.Children.Clear()
+    if (@($script:todos).Count -eq 0) {
+      $empty = New-Text 'No tasks yet' 11 $brushMuted
+      $empty.Margin = [System.Windows.Thickness]::new(0, 4, 0, 2)
+      $script:todoItems.Children.Add($empty) | Out-Null
+      return
+    }
+    foreach ($todo in @($script:todos)) {
+      $check = New-Object System.Windows.Controls.CheckBox
+      $check.Foreground = $brushWhite
+      $check.FontFamily = $fontFamily
+      $check.FontSize = 12
+      $check.Margin = [System.Windows.Thickness]::new(0, 3, 0, 3)
+      $check.Tag = [string]$todo.id
+      $check.VerticalContentAlignment = [System.Windows.VerticalAlignment]::Center
+      $label = New-Object System.Windows.Controls.TextBlock
+      $label.Text = [string]$todo.text
+      $label.TextWrapping = [System.Windows.TextWrapping]::Wrap
+      $label.MaxWidth = 220
+      $label.Foreground = $brushWhite
+      $label.FontFamily = $fontFamily
+      $check.Content = $label
+      $check.Add_Checked({
+        param($sender, $event)
+        Complete-Todo ([string]$sender.Tag)
+      })
+      $script:todoItems.Children.Add($check) | Out-Null
+    }
+  }
+
+  function Add-Todo {
+    if ($null -eq $script:todoInput) { return }
+    $text = [string]$script:todoInput.Text
+    if ([string]::IsNullOrWhiteSpace($text)) { return }
+    $text = $text.Trim()
+    if ($text.Length -gt 200) { $text = $text.Substring(0, 200) }
+    $item = [PSCustomObject]@{
+      id = [Guid]::NewGuid().ToString('N')
+      text = $text
+    }
+    $script:todos = @($script:todos) + $item
+    $script:todoInput.Text = ''
+    Save-Todos
+    Rebuild-TodoList
+    if ($script:todoShown) {
+      $script:todoWindow.UpdateLayout()
+      Position-Todo
+    }
+    $script:todoInput.Focus() | Out-Null
+  }
+
+  function Complete-Todo([string]$itemId) {
+    $remaining = @()
+    foreach ($todo in @($script:todos)) {
+      if ([string]$todo.id -ne $itemId) { $remaining += $todo }
+    }
+    $script:todos = $remaining
+    Save-Todos
+    Rebuild-TodoList
+    if ($script:todoShown) {
+      $script:todoWindow.UpdateLayout()
+      Position-Todo
+    }
+  }
+
+  function Position-Todo {
+    if ($null -eq $script:todoWindow) { return }
+    $bounds = Get-VirtualBounds
+    $todoWidth = [Math]::Max(160.0, [double]$script:todoWindow.ActualWidth)
+    $todoHeight = [Math]::Max(80.0, [double]$script:todoWindow.ActualHeight)
+    $left = [double]$script:win.Left + ((190.0 - $todoWidth) / 2.0)
+    $top = [double]$script:win.Top - $todoHeight - 10.0
+    if ($top -lt ($bounds.Top + 4.0)) {
+      $top = [double]$script:win.Top + 310.0 + 10.0
+    }
+    $left = [Math]::Max($bounds.Left + 4.0, [Math]::Min($left, $bounds.Left + $bounds.Width - $todoWidth - 4.0))
+    $top = [Math]::Max($bounds.Top + 4.0, [Math]::Min($top, $bounds.Top + $bounds.Height - $todoHeight - 4.0))
+    $script:todoWindow.Left = $left
+    $script:todoWindow.Top = $top
+  }
+
+  function Hide-Todo {
+    if ($null -ne $script:todoWindow -and $script:todoShown) { $script:todoWindow.Hide() }
+    $script:todoShown = $false
+    Update-MenuLabels
+  }
+
+  function Show-Todo {
+    if ($null -eq $script:todoWindow) { return }
+    Hide-Bubble
+    Rebuild-TodoList
+    $script:todoWindow.Show()
+    $script:todoWindow.UpdateLayout()
+    Position-Todo
+    $script:todoShown = $true
+    Update-MenuLabels
+    try { $script:todoWindow.Activate() | Out-Null } catch {}
+    $script:todoInput.Focus() | Out-Null
+  }
+
+  function Toggle-Todo {
+    if ($script:todoShown) { Hide-Todo } else { Show-Todo }
+  }
+
+  function Update-MenuLabels {
+    if ($null -ne $script:todoMenuLabel) {
+      if ($script:todoShown) {
+        $script:todoMenuLabel.Text = 'Hide to-do list'
+      } else {
+        $script:todoMenuLabel.Text = 'Show to-do list'
+      }
+    }
+    if ($null -ne $script:pinMenuLabel) {
+      if ($script:pinned) {
+        $script:pinMenuLabel.Text = 'Unlock position'
+      } else {
+        $script:pinMenuLabel.Text = 'Lock position'
+      }
+    }
+  }
+
+  function Toggle-Pin {
+    $script:pinned = -not $script:pinned
+    Update-MenuLabels
+    Save-Position
+    Write-Log ('pinned=' + [string]$script:pinned)
+  }
+
+  function Hide-PetMenu {
+    if ($null -ne $script:menuWindow -and $script:menuShown) { $script:menuWindow.Hide() }
+    $script:menuShown = $false
+  }
+
+  function Show-PetMenu([double]$offsetX = 110, [double]$offsetY = 140) {
+    if ($null -eq $script:menuWindow) { return }
+    Update-MenuLabels
+    $script:todoMenuRow.Background = [System.Windows.Media.Brushes]::Transparent
+    $script:pinMenuRow.Background = [System.Windows.Media.Brushes]::Transparent
+    $script:menuShown = $true
+    $script:menuWindow.Show()
+    $script:menuWindow.UpdateLayout()
+    $bounds = Get-VirtualBounds
+    $menuWidth = [Math]::Max(180.0, [double]$script:menuWindow.ActualWidth)
+    $menuHeight = [Math]::Max(60.0, [double]$script:menuWindow.ActualHeight)
+    $left = [double]$script:win.Left + $offsetX
+    $top = [double]$script:win.Top + $offsetY
+    if ($left + $menuWidth -gt $bounds.Left + $bounds.Width - 4.0) { $left = $bounds.Left + $bounds.Width - $menuWidth - 4.0 }
+    if ($top + $menuHeight -gt $bounds.Top + $bounds.Height - 4.0) { $top = $bounds.Top + $bounds.Height - $menuHeight - 4.0 }
+    $left = [Math]::Max($bounds.Left + 4.0, $left)
+    $top = [Math]::Max($bounds.Top + 4.0, $top)
+    $script:menuWindow.Left = $left
+    $script:menuWindow.Top = $top
+    try { $script:menuWindow.Activate() | Out-Null } catch {}
+    try { $script:menuWindow.Focus() | Out-Null } catch {}
+  }
+
+  Load-Todos
+
   # ---- main pet window ----
   $script:win = New-Object System.Windows.Window
   $script:win.WindowStyle = [System.Windows.WindowStyle]::None
@@ -275,6 +479,7 @@ try {
       if ($null -ne $saved -and $null -ne $saved.left -and $null -ne $saved.top) {
         $startLeft = [double]$saved.left
         $startTop = [double]$saved.top
+        if ($null -ne $saved.pinned) { $script:pinned = [bool]$saved.pinned }
       }
     } catch {}
   }
@@ -291,6 +496,73 @@ try {
   $startTop = [Math]::Max($virtual.Top, [Math]::Min($startTop, $virtual.Top + $virtual.Height - 310.0))
   $script:win.Left = $startLeft
   $script:win.Top = $startTop
+
+  # ---- right-click menu (same card styling as bubble / to-do) ----
+  $script:menuWindow = New-Object System.Windows.Window
+  $script:menuWindow.WindowStyle = [System.Windows.WindowStyle]::None
+  $script:menuWindow.AllowsTransparency = $true
+  $script:menuWindow.Background = [System.Windows.Media.Brushes]::Transparent
+  $script:menuWindow.Topmost = $true
+  $script:menuWindow.ShowInTaskbar = $false
+  $script:menuWindow.ShowActivated = $true
+  $script:menuWindow.ResizeMode = [System.Windows.ResizeMode]::NoResize
+  $script:menuWindow.SizeToContent = [System.Windows.SizeToContent]::WidthAndHeight
+  $script:menuWindow.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+
+  $menuBorder = New-Object System.Windows.Controls.Border
+  $menuBorder.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#ED141C2C')
+  $menuBorder.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#33FFFFFF')
+  $menuBorder.BorderThickness = [System.Windows.Thickness]::new(1)
+  $menuBorder.CornerRadius = [System.Windows.CornerRadius]::new(12)
+  $menuBorder.Padding = [System.Windows.Thickness]::new(8)
+  $menuBorder.MinWidth = 220
+
+  $menuStack = New-Object System.Windows.Controls.StackPanel
+  $script:todoMenuRow = New-Object System.Windows.Controls.Border
+  $script:todoMenuRow.Background = [System.Windows.Media.Brushes]::Transparent
+  $script:todoMenuRow.CornerRadius = [System.Windows.CornerRadius]::new(8)
+  $script:todoMenuRow.Padding = [System.Windows.Thickness]::new(10, 7, 10, 7)
+  $script:todoMenuRow.Cursor = [System.Windows.Input.Cursors]::Hand
+  $script:todoMenuLabel = New-Text 'Show to-do list' 12 $brushWhite
+  $script:todoMenuRow.Child = $script:todoMenuLabel
+  $script:todoMenuRow.Add_MouseEnter({ param($sender, $event); $sender.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#22FFFFFF') })
+  $script:todoMenuRow.Add_MouseLeave({ param($sender, $event); $sender.Background = [System.Windows.Media.Brushes]::Transparent })
+  $script:todoMenuRow.Add_MouseLeftButtonUp({
+    param($sender, $event)
+    $event.Handled = $true
+    Hide-PetMenu
+    Toggle-Todo
+  })
+  $menuStack.Children.Add($script:todoMenuRow) | Out-Null
+
+  $script:pinMenuRow = New-Object System.Windows.Controls.Border
+  $script:pinMenuRow.Background = [System.Windows.Media.Brushes]::Transparent
+  $script:pinMenuRow.CornerRadius = [System.Windows.CornerRadius]::new(8)
+  $script:pinMenuRow.Padding = [System.Windows.Thickness]::new(10, 7, 10, 7)
+  $script:pinMenuRow.Cursor = [System.Windows.Input.Cursors]::Hand
+  $script:pinMenuLabel = New-Text 'Lock position' 12 $brushWhite
+  $script:pinMenuRow.Child = $script:pinMenuLabel
+  $script:pinMenuRow.Add_MouseEnter({ param($sender, $event); $sender.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#22FFFFFF') })
+  $script:pinMenuRow.Add_MouseLeave({ param($sender, $event); $sender.Background = [System.Windows.Media.Brushes]::Transparent })
+  $script:pinMenuRow.Add_MouseLeftButtonUp({
+    param($sender, $event)
+    $event.Handled = $true
+    Hide-PetMenu
+    Toggle-Pin
+  })
+  $menuStack.Children.Add($script:pinMenuRow) | Out-Null
+
+  $menuBorder.Child = $menuStack
+  $script:menuWindow.Content = $menuBorder
+  $script:menuWindow.Add_Deactivated({ Hide-PetMenu })
+  $script:menuWindow.Add_KeyDown({
+    param($sender, $event)
+    if ($event.Key -eq [System.Windows.Input.Key]::Escape) {
+      $event.Handled = $true
+      Hide-PetMenu
+    }
+  })
+  Update-MenuLabels
 
   # ---- balance / status bubble ----
   $script:bubble = New-Object System.Windows.Window
@@ -320,7 +592,7 @@ try {
   $header.Children.Add($spacer) | Out-Null
   $closeButton = New-Text '×' 14 $brushMuted
   $closeButton.Cursor = [System.Windows.Input.Cursors]::Hand
-  $closeButton.Add_MouseLeftButtonUp({ param($s, $e); try { $script:win.Close() } catch {} })
+  $closeButton.Add_MouseLeftButtonUp({ param($s, $e); Hide-Bubble })
   $header.Children.Add($closeButton) | Out-Null
   $panel.Children.Add($header) | Out-Null
 
@@ -343,6 +615,91 @@ try {
 
   $border.Child = $panel
   $script:bubble.Content = $border
+
+  # ---- to-do window ----
+  $script:todoWindow = New-Object System.Windows.Window
+  $script:todoWindow.WindowStyle = [System.Windows.WindowStyle]::None
+  $script:todoWindow.AllowsTransparency = $true
+  $script:todoWindow.Background = [System.Windows.Media.Brushes]::Transparent
+  $script:todoWindow.Topmost = $true
+  $script:todoWindow.ShowInTaskbar = $false
+  $script:todoWindow.ShowActivated = $true
+  $script:todoWindow.ResizeMode = [System.Windows.ResizeMode]::NoResize
+  $script:todoWindow.SizeToContent = [System.Windows.SizeToContent]::WidthAndHeight
+  $script:todoWindow.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+
+  $todoBorder = New-Object System.Windows.Controls.Border
+  $todoBorder.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#ED141C2C')
+  $todoBorder.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#33FFFFFF')
+  $todoBorder.BorderThickness = [System.Windows.Thickness]::new(1)
+  $todoBorder.CornerRadius = [System.Windows.CornerRadius]::new(12)
+  $todoBorder.Padding = [System.Windows.Thickness]::new(14, 10, 14, 12)
+  $todoBorder.Width = 280
+
+  $todoStack = New-Object System.Windows.Controls.StackPanel
+  $todoHeader = New-Object System.Windows.Controls.StackPanel
+  $todoHeader.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+  $todoHeader.Children.Add((New-Text 'To-do' 11 $brushMuted)) | Out-Null
+  $todoSpacer = New-Object System.Windows.Controls.Border
+  $todoSpacer.Width = 190
+  $todoHeader.Children.Add($todoSpacer) | Out-Null
+  $todoClose = New-Text '×' 14 $brushMuted
+  $todoClose.Cursor = [System.Windows.Input.Cursors]::Hand
+  $todoClose.Add_MouseLeftButtonUp({ param($sender, $event); Hide-Todo })
+  $todoHeader.Children.Add($todoClose) | Out-Null
+  $todoStack.Children.Add($todoHeader) | Out-Null
+
+  $todoLabel = New-Text 'New task' 10 $brushMuted
+  $todoLabel.Margin = [System.Windows.Thickness]::new(0, 8, 0, 2)
+  $todoStack.Children.Add($todoLabel) | Out-Null
+
+  $todoInputRow = New-Object System.Windows.Controls.StackPanel
+  $todoInputRow.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+  $script:todoInput = New-Object System.Windows.Controls.TextBox
+  $script:todoInput.Width = 190
+  $script:todoInput.Height = 24
+  $script:todoInput.FontSize = 12
+  $script:todoInput.FontFamily = $fontFamily
+  $script:todoInput.Foreground = [System.Windows.Media.Brushes]::White
+  $script:todoInput.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FF1F2A3B')
+  $script:todoInput.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#55FFFFFF')
+  $script:todoInput.BorderThickness = [System.Windows.Thickness]::new(1)
+  $script:todoInput.Padding = [System.Windows.Thickness]::new(4, 2, 4, 2)
+  $script:todoInput.VerticalContentAlignment = [System.Windows.VerticalAlignment]::Center
+  $script:todoInput.Add_KeyDown({
+    param($sender, $event)
+    if ($event.Key -eq [System.Windows.Input.Key]::Return) {
+      $event.Handled = $true
+      Add-Todo
+    }
+  })
+  $todoInputRow.Children.Add($script:todoInput) | Out-Null
+
+  $todoAddButton = New-Object System.Windows.Controls.Button
+  $todoAddButton.Content = 'Add'
+  $todoAddButton.Width = 52
+  $todoAddButton.Height = 24
+  $todoAddButton.Margin = [System.Windows.Thickness]::new(6, 0, 0, 0)
+  $todoAddButton.FontSize = 11
+  $todoAddButton.FontFamily = $fontFamily
+  $todoAddButton.Foreground = [System.Windows.Media.Brushes]::White
+  $todoAddButton.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FF2D6CDF')
+  $todoAddButton.BorderThickness = [System.Windows.Thickness]::new(0)
+  $todoAddButton.Add_Click({ param($sender, $event); Add-Todo })
+  $todoInputRow.Children.Add($todoAddButton) | Out-Null
+  $todoStack.Children.Add($todoInputRow) | Out-Null
+
+  $todoScroll = New-Object System.Windows.Controls.ScrollViewer
+  $todoScroll.MaxHeight = 260
+  $todoScroll.VerticalScrollBarVisibility = [System.Windows.Controls.ScrollBarVisibility]::Auto
+  $todoScroll.HorizontalScrollBarVisibility = [System.Windows.Controls.ScrollBarVisibility]::Disabled
+  $todoScroll.Margin = [System.Windows.Thickness]::new(0, 8, 0, 0)
+  $script:todoItems = New-Object System.Windows.Controls.StackPanel
+  $todoScroll.Content = $script:todoItems
+  $todoStack.Children.Add($todoScroll) | Out-Null
+
+  $todoBorder.Child = $todoStack
+  $script:todoWindow.Content = $todoBorder
 
   # ---- timers ----
   $script:hideTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -370,6 +727,11 @@ try {
   $script:img.Add_MouseLeftButtonDown({
     param($sender, $event)
     if ($event.ClickCount -gt 1) { return }
+    if ($script:pinned) {
+      if ($script:todoShown) { Hide-Todo }
+      if ($script:bubbleShown) { Hide-Bubble } else { Show-Bubble }
+      return
+    }
     $script:dragLeft = $script:win.Left
     $script:dragTop = $script:win.Top
     try { $script:win.DragMove() } catch { return }
@@ -377,8 +739,20 @@ try {
     if ($moved) {
       Save-Position
       if ($script:bubbleShown) { Position-Bubble }
+      if ($script:todoShown) { Position-Todo }
     } else {
+      if ($script:todoShown) { Hide-Todo }
       if ($script:bubbleShown) { Hide-Bubble } else { Show-Bubble }
+    }
+  })
+  $script:win.Add_MouseRightButtonUp({
+    param($sender, $event)
+    $event.Handled = $true
+    if ($script:menuShown) {
+      Hide-PetMenu
+    } else {
+      $point = $event.GetPosition($script:win)
+      Show-PetMenu ($point.X + 4.0) ($point.Y + 4.0)
     }
   })
 

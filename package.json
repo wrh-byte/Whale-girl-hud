@@ -1,6 +1,6 @@
 {
   "name": "whale-girl-hud",
-  "version": "1.5.2",
+  "version": "1.7.1",
   "type": "module",
   "description": "A cut-out whale-girl maid desktop pet: always-on-top and freely draggable on Windows Desktop; click to see the account credit and running state.",
   "license": "MIT",

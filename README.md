@@ -6,13 +6,15 @@
 
 ## 功能（Windows Desktop）
 
-- **真正的桌面悬浮**：插件启用后自动出现；透明无边框、始终置顶、不在任务栏显示。按住小鲸鱼娘可直接拖到桌面任意位置，Harness 最小化或遮挡都不影响她悬浮。
+- **真正的桌面悬浮**：插件启用后自动出现；透明无边框、始终置顶、不在任务栏显示。按住小鲸鱼娘可直接拖到桌面任意位置（选择 `Lock position` 后拖动被禁用），Harness 最小化或遮挡都不影响她悬浮。
 - **第一版动效**：上下轻微漂浮（有 Agent 运行时浮动加快），脚边绿色脉冲小点显示工作状态，人物带轮廓悬浮阴影和地面接触阴影。
-- **位置记忆**：拖动后的位置保存在 `%LOCALAPPDATA%\whale-girl-hud\pet-window.json`，下次启动/重新启用插件时恢复并限制在当前显示器范围内。
-- **点击查看额度（英文气泡）**：气泡显示 `Credit ¥…`、赠送余额、`● Working` / `○ Idle` 和 `Updated HH:mm`；气泡 12 秒后自动收起。
+- **位置记忆**：拖动后的位置与锁定状态保存在 `%LOCALAPPDATA%\whale-girl-hud\pet-window.json`，下次启动/重新启用插件时恢复并限制在当前显示器范围内。
+- **左键点击查看额度（英文气泡）**：气泡显示 `Credit ¥…`、赠送余额、`● Working` / `○ Idle` 和 `Updated HH:mm`；气泡 12 秒后自动收起。
+- **右键菜单**：右键点击小鲸鱼娘弹出与 Credit/To-do 卡片同风格的深色圆角菜单，包含两个选项：`Show to-do list` / `Hide to-do list`（显示/隐藏 To-do 面板）和 `Lock position` / `Unlock position`（固定/解锁位置）。选择 `Lock position` 后不能拖动；再次选择 `Unlock position` 恢复拖动。锁定状态持久保存；左键点击仍可查看额度。
+- **To-do**：从右键菜单选择 `Show to-do list` 在她头顶打开 `To-do` 面板，再选 `Hide to-do list` 收起；输入任务后按 Enter 或点 `Add` 添加；勾选 CheckBox 即完成并移除该条；面板右上角 `×` 也只收起面板。未完成事项保存在 `%LOCALAPPDATA%\whale-girl-hud\todos.json`，重启/重载保留。
 - **运行状态**：有 Agent 正在运行显示「● Working」，否则显示「○ Idle」。状态每 5 秒从 Host 读取。
 - **刷新**：余额由 Host 每 30 秒最多查询一次（缓存）；气泡打开时立即读取缓存。
-- **关闭桌宠**：气泡右上角 `×` 关闭；要恢复，在 Plugins 里禁用再启用本插件，或重启 DSH。
+- **关闭气泡**：Credit 卡片右上角 `×` 只关闭额度气泡，不会关闭小鲸鱼娘。要退出桌宠，在 Plugins 里禁用本插件或重启 DSH。
 - **不重复显示**：Windows Desktop 下不再注册页面内的悬浮挂件。macOS / Linux Desktop 与 `dsh web` 仍保留页面内挂件（可在 Harness 窗口内拖动，位置保存在浏览器 localStorage）。
 
 ## 系统要求
@@ -27,16 +29,16 @@ Windows 10/11，使用系统自带的 Windows PowerShell 5.1 + WPF 绘制桌面�
 
 ### 方式 A：tarball / GitHub Release
 
-把 `whale-girl-hud-1.5.2.tgz` 发给对方，或直接用 Release 资产：
+把 `whale-girl-hud-1.7.1.tgz` 发给对方，或直接用 Release 资产：
 
 ```text
-https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.5.2/whale-girl-hud-1.5.2.tgz
+https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.7.1/whale-girl-hud-1.7.1.tgz
 ```
 
 - **DSH Desktop**：Settings → Plugins → 安装入口，填入 tarball URL 或绝对路径；
 - **CLI**：
   ```sh
-  dsh plugin --profile desktop add "https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.5.2/whale-girl-hud-1.5.2.tgz"
+  dsh plugin --profile desktop add "https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.7.1/whale-girl-hud-1.7.1.tgz"
   ```
 - **Agent 安装**：让启用 `plugin_manager` 的会话执行 `install_bundle`，target 填 tarball 地址。
 
