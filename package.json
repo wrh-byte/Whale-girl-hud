@@ -1,8 +1,8 @@
 {
   "name": "whale-girl-hud",
-  "version": "1.4.0",
+  "version": "1.5.2",
   "type": "module",
-  "description": "A cut-out whale-girl maid desktop pet in the corner; click her to see the account credit, drag her to move.",
+  "description": "A cut-out whale-girl maid desktop pet: always-on-top and freely draggable on Windows Desktop; click to see the account credit and running state.",
   "license": "MIT",
   "keywords": [
     "dsh-plugin",
@@ -12,7 +12,7 @@
     "cordis"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.3 <0.3.0"
+    "dsh": ">=0.3.0-rc.4 <0.4.0"
   },
   "publishConfig": {
     "access": "public"
@@ -26,10 +26,12 @@
   "files": [
     "index.js",
     "client.js",
+    "desktop-pet.ps1",
     "cordis.patch.yml",
     "locale/*.json",
     "assets/icon.png",
     "assets/pet.webp",
+    "assets/pet.png",
     "README.md",
     "LICENSE"
   ],

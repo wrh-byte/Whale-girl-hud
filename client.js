@@ -375,6 +375,17 @@ window.__ModuleLoader__.load({
     const inject = ['slots', 'locale', 'remote', 'remote.account'];
 
     function apply(ctx) {
+      // Windows Desktop renders the pet as a native always-on-top window started by the
+      // Host half (index.js + desktop-pet.ps1). Keep this in-page overlay for other
+      // platforms and for the browser (dsh web) profile.
+      const desktopPlatform = typeof document !== 'undefined'
+        ? (document.documentElement && document.documentElement.dataset ? document.documentElement.dataset.platform : undefined)
+        : undefined;
+      const isWindows = typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || navigator.userAgent || '');
+      if (isWindows && (typeof window !== 'undefined' && (window.dshDesktop !== undefined || desktopPlatform !== undefined))) {
+        return;
+      }
+
       ctx.effect(() => ctx.locale.register(NS, 'en', EN), 'whale-girl-hud: en');
       ctx.effect(() => ctx.locale.register(NS, 'zh', ZH), 'whale-girl-hud: zh');
       const t = ctx.locale.bind(NS);

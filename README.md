@@ -1,56 +1,61 @@
 # 小鲸鱼娘桌宠 · Whale Girl HUD
 
+许可提示：该形象源自 B 站 UP 主「上善无形」2025 年 6 月创作的原创角色「溟月」，经 ZipZipPipe 二创为女仆装鲸鱼娘，整体以 CC BY-NC-SA 4.0 授权（需署名、禁商用、衍生需同协议开放）。
 
-许可提示：该形象源自 B 站 UP 主「上善无形」2025 年 6 月创作的原创角色「溟月」，经 ZipZipPipe 二创为女仆装鲸鱼娘， 整体以 CC BY-NC-SA 4.0 授权（需署名、禁商用、衍生需同协议开放）。
-透明底的女仆装小鲸鱼娘，悬浮在 DSH Web / Desktop 界面右下角。点击她，气泡里显示当前账号额度与本会话运行状态。
+透明底的女仆装小鲸鱼娘桌宠。**Windows Desktop 下是一个独立于 Harness 窗口的原生桌面窗口**：始终置顶、可拖到桌面任意位置（包括 Harness 窗口之外、跨显示器和多屏），点击显示额度与运行状态。其他平台和 `dsh web` 仍使用 Harness 页面内的悬浮挂件。
 
-## 功能
+## 功能（Windows Desktop）
 
-- **桌宠**：透明底立绘、无卡片边框，轻微上下漂浮；Agent 运行时漂浮加快，脚边出现绿色脉冲点。
-- **拖动**：按住人物拖到任意位置，位置会记住（同一 origin 刷新后保留；DSH 重启换了端口时可能回到默认角落）。
-- **点击查看额度**：气泡显示充值钱包余额（多币种用 ` · ` 分隔）与赠送余额；未登录时显示「未登录」。
-- **运行状态**：当前主会话运行中 / 空闲。
-- **刷新**：打开气泡时立即刷新，打开期间每 60 秒刷新一次；关闭后不再请求。
-- **收起**：再点一次、点 ×、点页面空白处或按 Esc。
-- 界面文字中/英双语，跟随 DSH 语言；深/浅色主题都使用宿主 token。
+- **真正的桌面悬浮**：插件启用后自动出现；透明无边框、始终置顶、不在任务栏显示。按住小鲸鱼娘可直接拖到桌面任意位置，Harness 最小化或遮挡都不影响她悬浮。
+- **第一版动效**：上下轻微漂浮（有 Agent 运行时浮动加快），脚边绿色脉冲小点显示工作状态，人物带轮廓悬浮阴影和地面接触阴影。
+- **位置记忆**：拖动后的位置保存在 `%LOCALAPPDATA%\whale-girl-hud\pet-window.json`，下次启动/重新启用插件时恢复并限制在当前显示器范围内。
+- **点击查看额度（英文气泡）**：气泡显示 `Credit ¥…`、赠送余额、`● Working` / `○ Idle` 和 `Updated HH:mm`；气泡 12 秒后自动收起。
+- **运行状态**：有 Agent 正在运行显示「● Working」，否则显示「○ Idle」。状态每 5 秒从 Host 读取。
+- **刷新**：余额由 Host 每 30 秒最多查询一次（缓存）；气泡打开时立即读取缓存。
+- **关闭桌宠**：气泡右上角 `×` 关闭；要恢复，在 Plugins 里禁用再启用本插件，或重启 DSH。
+- **不重复显示**：Windows Desktop 下不再注册页面内的悬浮挂件。macOS / Linux Desktop 与 `dsh web` 仍保留页面内挂件（可在 Harness 窗口内拖动，位置保存在浏览器 localStorage）。
+
+## 系统要求
+
+```json
+"engines": { "dsh": ">=0.3.0-rc.4 <0.4.0" }
+```
+
+Windows 10/11，使用系统自带的 Windows PowerShell 5.1 + WPF 绘制桌面窗口，无需安装 Node/Python/Electron 额外运行时，也不加载远程页面。
 
 ## 安装
 
-### 方式 A：tarball（分享包）
+### 方式 A：tarball / GitHub Release
 
-把 `whale-girl-hud-1.4.0.tgz` 发给对方，然后任选一种：
+把 `whale-girl-hud-1.5.2.tgz` 发给对方，或直接用 Release 资产：
 
-- **DSH Desktop / Web 插件页**：Settings → Plugins → 安装入口，填入 tarball 的绝对路径，例如
-  `C:\Users\you\Downloads\whale-girl-hud-1.4.0.tgz`；
+```text
+https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.5.2/whale-girl-hud-1.5.2.tgz
+```
+
+- **DSH Desktop**：Settings → Plugins → 安装入口，填入 tarball URL 或绝对路径；
 - **CLI**：
   ```sh
-  dsh plugin --profile web add "/path/to/whale-girl-hud-1.4.0.tgz"
+  dsh plugin --profile desktop add "https://github.com/wrh-byte/Whale-girl-hud/releases/download/whale-girl-hud-v1.5.2/whale-girl-hud-1.5.2.tgz"
   ```
-- **让 Agent 装**：把 tarball 路径给启用 `plugin_manager` 工具的会话，执行 `install_bundle`。
+- **Agent 安装**：让启用 `plugin_manager` 的会话执行 `install_bundle`，target 填 tarball 地址。
 
-安装后插件会出现在 Plugins 页的 Installed 列表里；如果没有立刻出现，刷新页面。
+安装/启用后桌面右下角会出现桌宠窗口。若从旧版本升级，先移除旧插件再安装，或直接更新 Release。
 
-### 方式 B：npm（发布后）
+### 方式 B：GitHub 源
 
-```sh
-dsh plugin --profile web add whale-girl-hud
+```text
+https://github.com/wrh-byte/Whale-girl-hud
 ```
 
-Desktop 用户在 Settings → Plugins 里搜索 `whale-girl-hud` 安装。
-
-## 兼容性
-
-```json
-"engines": { "dsh": ">=0.2.1-rc.3 <0.3.0" }
-```
-
-需要账号已在 DSH 中登录；只使用宿主已有的账号 Remote 读取余额，不额外申请凭据。
+Desktop 用户在 Settings → Plugins 的 Add plugin 里填仓库地址。插件是纯 JS + PowerShell 脚本，无需构建。
 
 ## 隐私
 
-- 不包含 Host 端逻辑（`index.js` 为空），只有客户端 UI。
-- 只调用 DSH 自带的 `ctx.remote.account.getState()` / `getBalance()`；余额不会上传到任何第三方，也不会写入日志。
-- 没有遥测、统计或外部网络请求。
+- Host 半（`index.js`）只调用 DSH 自带的 `ctx.deepseekAccount.getState()` / `getBalance()` 读取账号额度，调用 `ctx.agents.list()` 读取 Agent 的 `status`。
+- Host 在 `127.0.0.1` 上开一个随机端口的本地状态接口，路径带随机 token，仅供本机桌宠进程读取；不监听外网，不上传任何数据到第三方，不写日志。
+- 桌面窗口由包内 `desktop-pet.ps1` 使用系统 PowerShell/WPF 绘制，图片是包内 `assets/pet.png`；没有远程页面、遥测或统计。
+- 非 Windows 时 Host 半不启动任何进程。
 
 ## 结构
 
@@ -58,10 +63,12 @@ Desktop 用户在 Settings → Plugins 里搜索 `whale-girl-hud` 安装。
 whale-girl-hud/
   package.json          DSH bundle + client 声明
   cordis.patch.yml      Host 行
-  index.js              Host 半（空）
-  client.js             客户端：桌宠、气泡、额度读取
+  index.js              Host：本地状态接口 + 启动/清理桌面窗口
+  desktop-pet.ps1       Windows WPF 透明置顶桌宠窗口（UTF-8 BOM）
+  client.js             Windows Desktop 跳过页面内挂件；其他平台保留挂件
   assets/icon.png       插件图标
-  assets/pet.webp       透明底立绘（同时以 data URI 内联进 client.js）
+  assets/pet.webp       透明底立绘（页面内挂件使用）
+  assets/pet.png        透明底立绘（WPF 桌面窗口使用）
   locale/               插件标题/描述（中/英）
 ```
 
@@ -69,8 +76,10 @@ whale-girl-hud/
 
 - Plugins 页对应插件的 Remove；或
   ```sh
-  dsh plugin --profile web remove whale-girl-hud
+  dsh plugin --profile desktop remove whale-girl-hud
   ```
+
+卸载/禁用时 Host 会自动结束桌宠 PowerShell 进程并关闭本地状态接口。
 
 ## 许可
 
